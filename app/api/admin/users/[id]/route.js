@@ -4,7 +4,7 @@
  */
 import { NextResponse } from 'next/server';
 import { requireAdminApi } from '@/lib/auth';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getAuthAdmin } from '@/lib/supabase/admin';
 import { UUID_RE, validateUserInput } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +33,7 @@ export async function PATCH(request, { params }) {
     return NextResponse.json({ error: Object.values(errors)[0], fields: errors }, { status: 422 });
   }
 
-  const admin = createAdminClient();
+  const authAdmin = await getAuthAdmin(ctx.supabase);
   const authChanges = {};
   if (changes.email) {
     authChanges.email = changes.email;
@@ -43,14 +43,14 @@ export async function PATCH(request, { params }) {
   if (changes.full_name) authChanges.user_metadata = { full_name: changes.full_name };
 
   if (Object.keys(authChanges).length) {
-    const { error } = await admin.auth.admin.updateUserById(id, authChanges);
+    const { error } = await authAdmin.updateUserById(id, authChanges);
     if (error) {
       const exists = /already|registered|exists/i.test(error.message);
       return NextResponse.json({ error: exists ? 'Ese correo ya está en uso.' : error.message }, { status: exists ? 409 : 400 });
     }
   }
   if (changes.full_name) {
-    const { error } = await admin.from('profiles').update({ full_name: changes.full_name }).eq('id', id);
+    const { error } = await ctx.supabase.from('profiles').update({ full_name: changes.full_name }).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
@@ -67,13 +67,13 @@ export async function DELETE(_request, { params }) {
     return NextResponse.json({ error: 'No puedes eliminar la cuenta de administrador.' }, { status: 400 });
   }
 
-  const admin = createAdminClient();
-  const { data: target } = await admin.from('profiles').select('role').eq('id', id).maybeSingle();
+  const { data: target } = await ctx.supabase.from('profiles').select('role').eq('id', id).maybeSingle();
   if (target?.role === 'admin') {
     return NextResponse.json({ error: 'No puedes eliminar la cuenta de administrador.' }, { status: 400 });
   }
 
-  const { error } = await admin.auth.admin.deleteUser(id);
+  const authAdmin = await getAuthAdmin(ctx.supabase);
+  const { error } = await authAdmin.deleteUser(id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ ok: true });
 }

@@ -145,9 +145,14 @@ begin
 end;
 $$;
 
-revoke execute on function public.is_admin() from anon;
-revoke execute on function public.can_access_course(uuid) from anon;
-revoke execute on function public.can_access_course_object(text) from anon;
+-- Postgres da EXECUTE a PUBLIC por defecto: se quita y solo se concede a
+-- usuarios con sesión (las políticas RLS necesitan llamarlas).
+revoke execute on function public.is_admin() from public, anon;
+revoke execute on function public.can_access_course(uuid) from public, anon;
+revoke execute on function public.can_access_course_object(text) from public, anon;
+grant execute on function public.is_admin() to authenticated, service_role;
+grant execute on function public.can_access_course(uuid) to authenticated, service_role;
+grant execute on function public.can_access_course_object(text) to authenticated, service_role;
 
 
 -- =============================================================================
@@ -193,6 +198,10 @@ begin
   return new;
 end;
 $$;
+
+-- Las funciones de trigger no deben poder llamarse por la API.
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.handle_user_email_change() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_email_changed on auth.users;
 create trigger on_auth_user_email_changed
@@ -482,11 +491,13 @@ $$;
 -- =============================================================================
 -- 7. PRIMER ADMINISTRADOR (elige UNA opción)
 -- =============================================================================
---  A) Recomendado: `npm run create-admin -- admin@tu-dominio.com "Contraseña" "Nombre"`
---  B) Manual: crea el usuario en Authentication → Users → Add user
+--  A) Sin instalar nada: crea el usuario en Authentication → Users → Add user
 --     (marca "Auto Confirm User") y luego ejecuta:
 --
 --     update public.profiles set role = 'admin' where email = 'admin@tu-dominio.com';
+--
+--  B) Desde una terminal con .env.local (incluye SUPABASE_SERVICE_ROLE_KEY):
+--     npm run create-admin -- admin@tu-dominio.com "Contraseña" "Nombre"
 --
 --  El índice único `profiles_single_admin_idx` impide que exista un segundo admin.
 -- =============================================================================

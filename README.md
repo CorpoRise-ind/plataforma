@@ -4,7 +4,7 @@ LMS responsivo (móvil y escritorio) para cursos **SCORM 1.2 / 2004 exportados d
 
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS 4 y Lucide.
 - **Backend:** Supabase (Auth, Postgres con RLS, Storage y Realtime) en el plan gratuito.
-- **Despliegue:** Vercel.
+- **Despliegue:** Vercel, **sin variables de entorno**: la URL y la clave publicable de Supabase están en `lib/supabase/env.js`, y la clave secreta vive solo dentro de Supabase (Edge Function `admin-users`).
 
 ---
 
@@ -39,9 +39,10 @@ El proxy sirve el paquete desde el **mismo dominio** de la app, con el `Content-
 ## 2. Estructura de carpetas
 
 ```
-lms-scorm/
+plataforma/
 ├── proxy.js                         # (ex-middleware) refresca sesión y protege rutas
 ├── supabase/schema.sql              # Tablas, triggers, RLS, buckets, vista y Realtime
+├── supabase/functions/admin-users/  # Edge Function: crea/edita/elimina cuentas (clave secreta)
 ├── scripts/create-admin.mjs         # Crea la ÚNICA cuenta admin
 ├── app/
 │   ├── login/                       # Inicio de sesión (sin registro público)
@@ -79,20 +80,18 @@ lms-scorm/
    - la vista `learner_course_overview` y la publicación de Realtime.
 
    Puedes ejecutarlo más de una vez sin problema.
-3. Desactiva el registro público en **Authentication → Sign In / Providers → "Allow new users to sign up" = OFF**. El admin sigue pudiendo crear usuarios, porque la API de administración ignora esta opción.
-4. Copia las claves desde **Project Settings → API Keys**: la URL, la clave *anon/publishable* y la clave *service_role/secret*.
+3. Despliega la Edge Function `supabase/functions/admin-users` (crea, edita y elimina cuentas con la clave secreta que Supabase le inyecta). Con la CLI: `supabase functions deploy admin-users --no-verify-jwt`; o en **Edge Functions → Deploy a new function**, pegando `index.ts` y desactivando "Verify JWT" (la función valida la sesión y el rol de admin por sí misma).
+4. Desactiva el registro público en **Authentication → Sign In / Providers → "Allow new users to sign up" = OFF**. El admin sigue pudiendo crear usuarios, porque la API de administración ignora esta opción.
+5. Pon la URL del proyecto y su clave **publicable** (`sb_publishable_...`, en **Project Settings → API Keys**) en `lib/supabase/env.js`. Ambas son públicas por diseño. La clave **secreta** no va en el código ni en Vercel.
 
-### 3.2 Variables de entorno (`.env.local`)
+> Proyecto actual: `https://gfswzmrmxyimvzjjszsw.supabase.co` (ya tiene el esquema y la función `admin-users`).
 
-```bash
-cp .env.example .env.local
-```
+### 3.2 Variables de entorno (todas opcionales)
 
 | Variable | Dónde se usa | Nota |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | cliente y servidor | `https://xxxx.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | cliente y servidor | clave *anon* o *publishable* |
-| `SUPABASE_SERVICE_ROLE_KEY` | **solo servidor** (`/api/admin/*` y el script) | nunca con prefijo `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | cliente y servidor | sustituyen a los valores de `lib/supabase/env.js` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **solo servidor** | si existe, `/api/admin/*` la usa en vez de la función `admin-users`; nunca con prefijo `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_APP_NAME` | interfaz | nombre de tu campus |
 | `SCORM_PROXY_ALL` | proxy | `true` para servir también la multimedia por Vercel |
 | `NEXT_PUBLIC_RISE_PROGRESS_HEURISTIC` | reproductor | `false` para desactivar el % estimado |
@@ -104,12 +103,16 @@ npm install
 ```
 
 ```bash
-npm run create-admin -- admin@tu-dominio.com "UnaContraseñaSegura" "Tu Nombre"
-```
-
-```bash
 npm run dev
 ```
+
+Para el **primer admin**, sin instalar nada: en Supabase, **Authentication → Users → Add user → Create new user** (correo y contraseña, con "Auto Confirm User"), y luego en **SQL Editor**:
+
+```sql
+update public.profiles set role = 'admin' where email = 'tu@correo.com';
+```
+
+(Alternativa con terminal: `npm run create-admin -- admin@tu-dominio.com "Contraseña" "Nombre"`, que necesita `SUPABASE_SERVICE_ROLE_KEY` en `.env.local`.)
 
 Abre `http://localhost:3000`, entra como admin, sube un ZIP de Rise, crea un estudiante y asígnale el curso.
 
@@ -117,9 +120,10 @@ Abre `http://localhost:3000`, entra como admin, sube un ZIP de Rise, crea un est
 
 ### 3.4 Desplegar en Vercel
 
-1. Sube el proyecto a un repositorio de GitHub e impórtalo en [vercel.com/new](https://vercel.com/new). Vercel detecta Next.js solo.
-2. En **Settings → Environment Variables**, añade las mismas variables de `.env.local`.
-3. Despliega. En Supabase, en **Authentication → URL Configuration**, pon la URL de Vercel como *Site URL*.
+1. Importa el repositorio en [vercel.com/new](https://vercel.com/new). Vercel detecta Next.js solo.
+2. Pulsa **Deploy**. No hace falta ninguna variable de entorno.
+3. Cada `git push` a `main` vuelve a desplegar automáticamente.
+4. En Supabase, en **Authentication → URL Configuration**, pon la URL de Vercel como *Site URL*.
 
 ## 4. Exportar desde Articulate Rise
 
@@ -144,7 +148,7 @@ Abre `http://localhost:3000`, entra como admin, sube un ZIP de Rise, crea un est
 ## 6. Seguridad
 
 - **RLS en todas las tablas.** El estudiante solo lee y escribe su propio progreso, y solo en cursos asignados o abiertos. Cursos, inscripciones y usuarios solo los gestiona el admin. Storage aplica la misma regla por carpeta `<course_id>/`.
-- La `SUPABASE_SERVICE_ROLE_KEY` solo se usa en `/api/admin/*` y en el script, y siempre después de verificar que quien llama es el admin.
+- La clave secreta de Supabase nunca sale de Supabase: la Edge Function `admin-users` la recibe del propio Supabase, valida la sesión de quien llama y comprueba que es el admin antes de crear, editar o eliminar cuentas. `/api/admin/*` también verifica el rol antes de llamarla. Si defines `SUPABASE_SERVICE_ROLE_KEY` en el servidor, se usa directamente, igual de protegida.
 - **Contenido de confianza.** Los cursos se ejecutan en el mismo origen que la app (es requisito para que funcione la API SCORM), así que un paquete malicioso podría actuar como el usuario. Sube solo paquetes de autores en quienes confíes; únicamente el admin puede subirlos.
 - Como en cualquier LMS SCORM, el seguimiento ocurre en el navegador. Un alumno con conocimientos técnicos podría falsear su avance desde la consola. Si necesitas evaluaciones con valor oficial, valídalas aparte.
 

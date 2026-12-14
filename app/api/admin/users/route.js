@@ -2,13 +2,14 @@
  * POST /api/admin/users  → crea un estudiante (solo admin)
  * body: { full_name, email, password, course_ids?: string[] }
  *
- * Usa supabase.auth.admin.createUser con SUPABASE_SERVICE_ROLE_KEY, que
+ * Usa auth.admin.createUser con la clave secreta de Supabase (directa o a
+ * través de la Edge Function admin-users, ver lib/supabase/admin.js), que
  * funciona aunque el registro público ("Allow new users to sign up") esté
  * DESACTIVADO en Supabase.
  */
 import { NextResponse } from 'next/server';
 import { requireAdminApi } from '@/lib/auth';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getAuthAdmin } from '@/lib/supabase/admin';
 import { UUID_RE, validateUserInput } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
@@ -34,8 +35,8 @@ export async function POST(request) {
     return NextResponse.json({ error: Object.values(errors)[0], fields: errors }, { status: 422 });
   }
 
-  const admin = createAdminClient();
-  const { data, error } = await admin.auth.admin.createUser({
+  const authAdmin = await getAuthAdmin(ctx.supabase);
+  const { data, error } = await authAdmin.createUser({
     email,
     password,
     email_confirm: true, // el admin entrega las credenciales; no se envía correo
@@ -52,11 +53,12 @@ export async function POST(request) {
 
   const userId = data.user.id;
 
-  // El trigger handle_new_user ya creó el perfil (rol student). Aseguramos el nombre.
-  await admin.from('profiles').update({ full_name }).eq('id', userId);
+  // El trigger handle_new_user ya creó el perfil (rol student). Aseguramos el
+  // nombre con la sesión del admin (RLS se lo permite).
+  await ctx.supabase.from('profiles').update({ full_name }).eq('id', userId);
 
   if (courseIds.length) {
-    const { error: enrollError } = await admin
+    const { error: enrollError } = await ctx.supabase
       .from('enrollments')
       .upsert(courseIds.map((course_id) => ({ user_id: userId, course_id })), { onConflict: 'user_id,course_id' });
     if (enrollError) {

@@ -207,7 +207,7 @@ export function AnalyticsTable({ rows, courses }) {
                       </div>
                     </td>
                     <td className="max-w-48 truncate px-4 py-3 2xl:max-w-64" title={r.course_title}>{r.course_title}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <LessonStatusBadge status={r.lesson_status} />
                     </td>
                     <td className="px-4 py-3">
