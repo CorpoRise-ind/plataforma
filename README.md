@@ -154,7 +154,8 @@ Abre `http://localhost:3000`, entra como admin, sube un ZIP de Rise, crea un est
 
 ## 7. Límites del plan gratuito
 
-- **Supabase Free:** 1 GB de Storage, 50 MB por archivo y cuota de transferencia mensual. Los proyectos inactivos durante una semana **se pausan** y se reactivan desde el panel. Revisa los límites vigentes en supabase.com/pricing.
+- **Supabase Free:** 1 GB de Storage, 50 MB por archivo y cuota de transferencia mensual. Los proyectos inactivos durante una semana **se pausan** y se reactivan desde el panel. Para evitarlo, Vercel Cron llama a `/api/health` dos veces al día (`vercel.json`); esa ruta ejecuta `public.heartbeat()`, una consulta mínima, y responde 200 o 503, así que también sirve para un monitor externo. Revisa los límites vigentes en supabase.com/pricing.
+- **Caché de los cursos:** los JS, CSS, fuentes e imágenes de un curso se guardan 30 días en el navegador (`immutable`), porque un paquete nunca cambia: actualizarlo es subir un curso nuevo. El HTML se revalida en cada visita para seguir comprobando el acceso. Así un alumno que regresa no vuelve a gastar transferencia.
 - **Vercel Hobby:** es solo para **uso personal y no comercial**. Si la plataforma es de una empresa o vendes cursos, necesitas Vercel Pro (u otro hosting de Next.js). Para ahorrar ancho de banda de Vercel, la multimedia se redirige a Supabase.
 
 ## 8. Pruebas
