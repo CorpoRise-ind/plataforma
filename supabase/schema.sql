@@ -6,7 +6,7 @@
 --
 --  Incluye:
 --    1. Tablas: profiles, courses, enrollments, scorm_progress
---    2. Funciones auxiliares (is_admin, can_access_course, ...)
+--    2. Funciones auxiliares (is_admin, can_access_course, heartbeat, ...)
 --    3. Triggers: alta automática de perfil, updated_at, reglas de progreso
 --    4. Row Level Security (RLS) estricta
 --    5. Buckets de Storage + políticas
@@ -153,6 +153,19 @@ revoke execute on function public.can_access_course_object(text) from public, an
 grant execute on function public.is_admin() to authenticated, service_role;
 grant execute on function public.can_access_course(uuid) to authenticated, service_role;
 grant execute on function public.can_access_course_object(text) to authenticated, service_role;
+
+-- Latido para el plan gratis: Supabase pausa los proyectos con poca actividad
+-- durante 7 días. Vercel Cron llama a /api/health, que ejecuta esta consulta
+-- mínima. No lee ninguna tabla: solo devuelve la hora del servidor.
+create or replace function public.heartbeat()
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$ select now() $$;
+
+revoke execute on function public.heartbeat() from public;
+grant execute on function public.heartbeat() to anon, authenticated, service_role;
 
 
 -- =============================================================================

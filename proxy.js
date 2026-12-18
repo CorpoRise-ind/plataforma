@@ -12,8 +12,9 @@ export const config = {
      *  - archivos estáticos de Next
      *  - /scorm-content (cientos de peticiones por curso; valida la sesión él mismo)
      *  - /api/scorm (beacon de progreso; valida la sesión él mismo)
+     *  - /api/health (latido diario de Vercel Cron; no usa sesión)
      *  - imágenes y favicon
      */
-    '/((?!_next/static|_next/image|favicon.ico|scorm-content|api/scorm|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|scorm-content|api/scorm|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
   ],
 };

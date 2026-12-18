@@ -29,6 +29,8 @@ export const dynamic = 'force-dynamic';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROXY_ALL = process.env.SCORM_PROXY_ALL === 'true';
 const SIGNED_URL_TTL = 3600;
+// 30 días de caché en el navegador para los archivos del curso (no HTML).
+const ASSET_MAX_AGE = 60 * 60 * 24 * 30;
 const REQUEST_HEADERS = ['range', 'if-none-match', 'if-modified-since', 'if-range'];
 const RESPONSE_HEADERS = ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];
 
@@ -137,8 +139,12 @@ async function handle(request, params, method) {
 
   const isHtml = /\.x?html?$/i.test(relPath);
   out.set('content-type', mimeFor(relPath));
-  // El paquete de un curso es inmutable (un curso nuevo = id nuevo).
-  out.set('cache-control', isHtml ? 'private, no-cache' : 'private, max-age=86400');
+  // El paquete de un curso es inmutable: para actualizarlo se sube como curso
+  // nuevo (id nuevo = URL nueva). Por eso el navegador puede guardar 30 días
+  // los JS, CSS y fuentes: un alumno que regresa no vuelve a descargarlos, lo
+  // que ahorra la transferencia mensual de Supabase y Vercel. El HTML sí se
+  // revalida en cada visita para que se siga comprobando el acceso.
+  out.set('cache-control', isHtml ? 'private, no-cache' : `private, max-age=${ASSET_MAX_AGE}, immutable`);
   out.set('x-content-type-options', 'nosniff');
   out.set('x-frame-options', 'SAMEORIGIN');
 

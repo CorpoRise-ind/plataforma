@@ -175,5 +175,16 @@ test('esquema: RLS, admin único y reglas de progreso', async () => {
       (select count(*)::int from public.scorm_progress where user_id = $1) as s`, [ana]);
   assert.deepEqual(left[0], { p: 0, e: 0, s: 0 });
 
+  // Latido de /api/health: un visitante sin sesión (anon) solo puede llamar a
+  // heartbeat(), no a las funciones de permisos.
+  await db.exec('set role anon');
+  try {
+    const { rows: [beat] } = await db.query('select public.heartbeat() as now');
+    assert.ok(beat.now instanceof Date, 'heartbeat devuelve la hora del servidor');
+    await assert.rejects(db.query('select public.is_admin()'), /permission denied/);
+  } finally {
+    await db.exec('reset role');
+  }
+
   await db.close();
 });
